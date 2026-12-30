@@ -1,27 +1,27 @@
-"""Interactive Knowledge Graph explorer using NetworkX and PyVis."""
+"""Interactive Knowledge Graph Explorer using NetworkX and PyVis."""
 
 from __future__ import annotations
 
 import streamlit as st
 
-from components.ui_helpers import render_empty_state, render_page_header
+from components.ui_helpers import render_empty_state, render_page_header, render_stat_strip
 from database.repositories import list_papers
 from services.knowledge_graph_service import ENTITY_COLORS, KnowledgeGraphService
 
 
 def render_knowledge_graph() -> None:
     render_page_header(
-        "Research Knowledge Graph",
-        "Explore interactive relationships connecting papers, authors, algorithms, datasets, domains, methodologies, and research topics.",
-        eyebrow="RESEARCH SYNTHESIS",
+        "Knowledge Graph",
+        "Inspect interconnected academic entities linking papers, authors, algorithms, datasets, methodologies, and research domains.",
+        eyebrow="NETWORK INTELLIGENCE",
     )
 
     papers = list_papers()
     if not papers:
         render_empty_state(
-            "🕸️",
+            "KG",
             "No Knowledge Graph Data Yet",
-            "Upload and analyze papers in the Research Library to construct an interactive research knowledge graph.",
+            "Upload and analyze papers in My Sources to construct an interactive research knowledge network.",
         )
         return
 
@@ -32,8 +32,16 @@ def render_knowledge_graph() -> None:
             kg.rebuild_graph()
             summary = kg.get_graph_summary()
 
-    # Controls
-    c1, c2, c3, c4 = st.columns([1.8, 1.8, 1.6, 1.0])
+    render_stat_strip(
+        [
+            ("Graph Nodes", summary["total_nodes"], "Extracted entities"),
+            ("Relationships", summary.get("total_edges", sum(summary["by_relation"].values())), "Semantic links"),
+            ("Entity Types", len([k for k, v in summary["by_type"].items() if v > 0]), "Distinct categories"),
+            ("Source Papers", len(papers), "Linked manuscripts"),
+        ]
+    )
+
+    c1, c2, c3, c4 = st.columns([1.8, 1.8, 1.6, 1.0], vertical_alignment="bottom")
     available_types = sorted(summary["by_type"].keys()) or list(ENTITY_COLORS.keys())
     available_rels = sorted(summary["by_relation"].keys())
 
@@ -60,23 +68,22 @@ def render_knowledge_graph() -> None:
             key="kg_search_term",
         )
     with c4:
-        st.markdown("<div style='height:26px'></div>", unsafe_allow_html=True)
-        if st.button("🔄 Rebuild", type="primary", width="stretch", key="kg_rebuild_btn"):
+        if st.button("Rebuild", icon=":material/refresh:", type="primary", width="stretch", key="kg_rebuild_btn"):
             with st.spinner("Rebuilding graph from database..."):
                 res = kg.rebuild_graph()
             st.success(f"Rebuilt graph: {res['nodes']} nodes, {res['edges']} relationships.")
             st.rerun()
 
-    # Legend strip
+    # Inline Legend Bar (No Box Card)
     legend_html = "".join(
-        f'<span style="display:inline-flex;align-items:center;gap:5px;margin-right:12px;font-size:12px;color:#3A4A63;">'
-        f'<span style="width:10px;height:10px;border-radius:50%;background:{color};display:inline-block;"></span>'
+        f'<span style="display:inline-flex;align-items:center;gap:7px;margin-right:20px;font-size:15px;color:#334155;font-weight:500;">'
+        f'<span style="width:11px;height:11px;border-radius:50%;background:{color};display:inline-block;"></span>'
         f'{etype.title()} ({summary["by_type"].get(etype, 0)})</span>'
         for etype, color in ENTITY_COLORS.items()
         if summary["by_type"].get(etype, 0) > 0
     )
     st.markdown(
-        f'<div class="rp-card" style="padding:10px 14px; margin-bottom:10px;">{legend_html}</div>',
+        f'<div style="padding:12px 4px; border-bottom:1px solid var(--rp-hairline); margin-bottom:12px;">{legend_html}</div>',
         unsafe_allow_html=True,
     )
 
@@ -88,29 +95,26 @@ def render_knowledge_graph() -> None:
 
     if graph.number_of_nodes() == 0:
         render_empty_state(
-            "🔍",
+            "Q",
             "No Matching Nodes",
             "Adjust your entity filters or focus search term to display nodes in the graph.",
         )
         return
 
     st.caption(
-        f"Displaying **{graph.number_of_nodes()}** node(s) and **{graph.number_of_edges()}** relationship(s). "
-        "Drag nodes to rearrange, hover for details, and scroll to zoom."
+        f"Displaying **{graph.number_of_nodes()}** node(s) and **{graph.number_of_edges()}** relationship(s) — drag nodes, hover for details, and scroll to zoom."
     )
 
     try:
-        html_str = kg.render_pyvis_html(graph, height="600px")
-        with st.container(border=True):
-            st.iframe(
-                html_str,
-                height=620,
-                alt="Interactive research knowledge graph linking papers, authors, algorithms, datasets, and domains",
-            )
+        html_str = kg.render_pyvis_html(graph, height="740px")
+        st.iframe(
+            html_str,
+            height=760,
+            alt="Interactive research knowledge graph linking papers, authors, algorithms, datasets, and domains",
+        )
     except Exception as exc:
         st.error(f"Could not render PyVis graph: {exc}")
 
-    # Top connected entities table
     degrees = sorted(graph.degree(), key=lambda x: x[1], reverse=True)[:10]
     if degrees:
         with st.expander("Most Connected Research Entities", expanded=False):

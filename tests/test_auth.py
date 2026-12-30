@@ -242,7 +242,7 @@ def test_unauthenticated_dashboard_route_is_blocked(isolated_env):
     # Must redirect strictly to Login screen, NOT expose Home dashboard
     md = "\n".join(m.value for m in at.markdown)
     assert "Welcome Back" in md
-    assert "Discover. Understand. Connect. Research." not in md
+    assert "Search, analyze, and synthesize literature." not in md
 
 
 def test_authenticated_user_enters_dashboard(isolated_env):
@@ -258,5 +258,5 @@ def test_authenticated_user_enters_dashboard(isolated_env):
     at.run()
     assert not at.exception
     md = "\n".join(m.value for m in at.markdown)
-    assert "Discover. Understand. Connect. Research." in md
+    assert "Search, analyze, and synthesize literature." in md
     assert "Demo User" in md

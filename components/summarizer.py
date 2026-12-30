@@ -1,6 +1,8 @@
-"""AI Summarizer component supporting 6 academic summary formats with DOCX/PDF export."""
+"""AI Summarizer — Focused academic reading canvas across 6 summary formats."""
 
 from __future__ import annotations
+
+import html
 
 import streamlit as st
 
@@ -15,7 +17,7 @@ from utils.helpers import sanitize_filename
 def render_summarizer() -> None:
     render_page_header(
         "AI Summarizer",
-        "Generate executive, detailed, technical, methodology, findings, and limitations summaries with one-click DOCX/PDF export.",
+        "Generate executive, detailed, technical, methodology, findings, and limitations syntheses on a clean reading canvas.",
         eyebrow="AI INTELLIGENCE",
     )
     render_llm_notice()
@@ -23,9 +25,9 @@ def render_summarizer() -> None:
     papers = list_papers()
     if not papers:
         render_empty_state(
-            "📝",
+            "SUM",
             "No Papers Available to Summarize",
-            "Upload a PDF in the Research Library to generate structured academic summaries.",
+            "Upload PDFs in My Sources or save papers from Discover Research to generate structured academic summaries.",
         )
         return
 
@@ -34,7 +36,7 @@ def render_summarizer() -> None:
     default_id = st.session_state.get("selected_paper_id")
     default_idx = paper_ids.index(default_id) if default_id in paper_ids else 0
 
-    c1, c2, c3, c4 = st.columns([2.4, 1.4, 1.0, 1.2])
+    c1, c2, c3, c4 = st.columns([2.4, 1.4, 0.85, 1.2], vertical_alignment="bottom")
     with c1:
         selected_id = st.selectbox(
             "Paper",
@@ -53,7 +55,6 @@ def render_summarizer() -> None:
         )
     settings = get_settings()
     with c3:
-        st.markdown("<div style='height:26px'></div>", unsafe_allow_html=True)
         use_llm = st.checkbox(
             "LLM",
             value=settings.is_llm_configured,
@@ -61,8 +62,7 @@ def render_summarizer() -> None:
             key="sum_use_llm",
         )
     with c4:
-        st.markdown("<div style='height:22px'></div>", unsafe_allow_html=True)
-        gen_btn = st.button("✨ Generate", type="primary", width="stretch", key="sum_generate_btn")
+        gen_btn = st.button("Generate", icon=":material/auto_awesome:", type="primary", width="stretch", key="sum_generate_btn")
 
     paper = get_paper_by_id(selected_id)
     if gen_btn:
@@ -75,7 +75,6 @@ def render_summarizer() -> None:
         else:
             st.error(res["error"])
 
-    # Show tabs for all 6 summary formats
     tabs = st.tabs(list(SUMMARY_FORMATS.values()))
     analysis = paper.analysis if paper else None
 
@@ -83,15 +82,17 @@ def render_summarizer() -> None:
         with tab:
             content = getattr(analysis, f"summary_{key}", "") if analysis else ""
             if not content:
-                st.caption(f"No {label.lower()} generated yet. Select **{label}** above and click **Generate**.")
+                st.caption(f"No {label.lower()} generated yet. Choose **{label}** above and click **Generate**.")
                 continue
 
-            with st.container(border=True):
-                st.markdown(
-                    f'<div style="font-size:11px;font-weight:700;letter-spacing:0.06em;text-transform:uppercase;color:#3457A4;margin-bottom:6px;">{label}</div>',
-                    unsafe_allow_html=True,
-                )
-                st.markdown(content)
+            st.markdown(
+                f'<div class="rp-reading-pane" style="padding:14px 20px 8px 20px; margin-bottom:4px;">'
+                f'<div class="rp-reading-kicker">{html.escape(label)} · {html.escape((paper.title if paper else "")[:75])}</div>'
+                f"</div>",
+                unsafe_allow_html=True,
+            )
+            st.markdown(content)
+            st.space("small")
 
             sections = markdown_to_sections(content, default_heading=label)
             safe_stem = sanitize_filename((paper.title if paper else "paper")[:50])
@@ -104,10 +105,11 @@ def render_summarizer() -> None:
                     metadata={"Authors": paper.authors_text if paper else "", "Year": str(paper.publication_year or "n.d.") if paper else ""},
                 )
                 st.download_button(
-                    f"⬇ DOCX ({label.split()[0]})",
+                    f"DOCX ({label.split()[0]})",
                     data=docx_bytes,
                     file_name=f"{safe_stem}_{key}_summary.docx",
                     mime="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                    icon=":material/download:",
                     width="stretch",
                     key=f"sum_dl_docx_{selected_id}_{key}",
                 )
@@ -119,10 +121,11 @@ def render_summarizer() -> None:
                     metadata={"Authors": paper.authors_text if paper else "", "Year": str(paper.publication_year or "n.d.") if paper else ""},
                 )
                 st.download_button(
-                    f"⬇ PDF ({label.split()[0]})",
+                    f"PDF ({label.split()[0]})",
                     data=pdf_bytes,
                     file_name=f"{safe_stem}_{key}_summary.pdf",
                     mime="application/pdf",
+                    icon=":material/download:",
                     width="stretch",
                     key=f"sum_dl_pdf_{selected_id}_{key}",
                 )

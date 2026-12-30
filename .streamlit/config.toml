@@ -1,10 +1,29 @@
 [theme]
 base = "light"
-primaryColor = "#2E52A8"
-backgroundColor = "#FAFBFD"
+primaryColor = "#315BDB"
+backgroundColor = "#FAFAFF"
 secondaryBackgroundColor = "#FFFFFF"
-textColor = "#132038"
-font = "sans serif"
+textColor = "#18243B"
+borderColor = "#E2E6F2"
+font = "Inter:https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap"
+headingFont = "Manrope:https://fonts.googleapis.com/css2?family=Manrope:wght@600;700;800&display=swap"
+codeFont = "'JetBrains Mono':https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&display=swap"
+baseFontSize = 17
+baseRadius = "10px"
+buttonRadius = "10px"
+paddingTop = "1.25rem"
+paddingBottom = "3rem"
+showSidebarBorder = true
+chartCategoricalColors = ["#315BDB", "#8270E8", "#55C6E8", "#047857", "#B45309", "#697386"]
+
+[theme.sidebar]
+backgroundColor = "#FAFAFF"
+secondaryBackgroundColor = "#F2F4FC"
+textColor = "#18243B"
+borderColor = "#E4E8F4"
+primaryColor = "#315BDB"
+paddingTop = "0.15rem"
+paddingBottom = "1rem"
 
 [server]
 headless = true
@@ -14,3 +33,6 @@ enableXsrfProtection = true
 
 [browser]
 gatherUsageStats = false
+
+[client]
+toolbarMode = "minimal"

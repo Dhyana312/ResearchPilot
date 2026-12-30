@@ -1,4 +1,4 @@
-"""Premium Login & Registration pages with bcrypt auth, persistent cookies, password reset, and real Google OAuth."""
+"""Unified Login & Registration views with bcrypt auth, persistent cookies, password reset, and Google OAuth."""
 
 from __future__ import annotations
 
@@ -23,7 +23,7 @@ from services.auth_service import (
 
 AUTH_CSS = """
 <style>
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Manrope:wght@600;700;800&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600&family=Manrope:wght@600;700;800&display=swap');
 
 section[data-testid="stSidebar"],
 [data-testid="stSidebarCollapsedControl"],
@@ -34,37 +34,39 @@ footer {
     visibility: hidden !important;
 }
 
+.stApp, [data-testid="stAppViewContainer"], .main {
+    background: transparent !important;
+}
+
 .main .block-container {
-    max-width: 1080px !important;
-    padding-top: 2.8rem !important;
-    padding-bottom: 3rem !important;
+    max-width: 1180px !important;
+    padding-top: 2.6rem !important;
+    padding-bottom: 3.5rem !important;
 }
 
 .rp-auth-brand {
     display: flex;
     align-items: center;
-    gap: 11px;
-    margin-bottom: 22px;
-    text-decoration: none !important;
+    gap: 10px;
+    margin-bottom: 20px;
 }
 
 .rp-auth-logo {
-    width: 40px;
-    height: 40px;
-    border-radius: 12px;
-    background: linear-gradient(135deg, #315BDB 0%, #8270E8 62%, #55C6E8 100%);
+    width: 36px;
+    height: 36px;
+    border-radius: 9px;
+    background: linear-gradient(135deg, #315BDB 0%, #8270E8 100%);
     display: flex;
     align-items: center;
     justify-content: center;
-    box-shadow: 0 8px 18px rgba(49, 91, 219, 0.25);
     flex-shrink: 0;
 }
 
 .rp-auth-brand-name {
     font-family: 'Manrope', 'Inter', sans-serif;
-    font-size: 21px;
+    font-size: 20px;
     font-weight: 800;
-    color: #132038;
+    color: #18243B;
     letter-spacing: -0.028em;
 }
 
@@ -72,7 +74,7 @@ footer {
     font-family: 'Manrope', 'Inter', sans-serif;
     font-size: 32px;
     font-weight: 800;
-    color: #132038;
+    color: #18243B;
     letter-spacing: -0.03em;
     margin: 0 0 6px 0;
     line-height: 1.18;
@@ -80,17 +82,18 @@ footer {
 
 .rp-auth-sub {
     font-size: 15.5px;
-    color: #556680;
-    margin: 0 0 22px 0;
+    color: #697386;
+    margin: 0 0 20px 0;
     line-height: 1.5;
 }
 
 .rp-auth-side-panel {
-    background: linear-gradient(145deg, rgba(255,255,255,0.92) 0%, rgba(239,243,254,0.90) 58%, rgba(234,248,253,0.88) 100%);
-    border: 1px solid #D8E2F5;
-    border-radius: 22px;
-    padding: 36px 34px;
-    box-shadow: 0 18px 46px rgba(49, 91, 219, 0.08);
+    background: rgba(255, 255, 255, 0.56);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    border-top: 2px solid #315BDB;
+    border-bottom: 1px solid rgba(24, 36, 59, 0.09);
+    padding: 28px 24px;
     height: 100%;
 }
 
@@ -98,14 +101,14 @@ footer {
     font-family: 'Manrope', 'Inter', sans-serif;
     font-size: 28px;
     font-weight: 800;
-    color: #132038;
+    color: #18243B;
     letter-spacing: -0.028em;
-    line-height: 1.2;
-    margin: 14px 0 12px 0;
+    line-height: 1.22;
+    margin: 8px 0 12px 0;
 }
 
 .rp-auth-side-grad {
-    background: linear-gradient(110deg, #315BDB 0%, #8270E8 60%, #55C6E8 100%);
+    background: linear-gradient(110deg, #315BDB 0%, #8270E8 62%, #0E7490 100%);
     -webkit-background-clip: text;
     -webkit-text-fill-color: transparent;
 }
@@ -115,16 +118,19 @@ footer {
     gap: 12px;
     align-items: flex-start;
     margin-top: 16px;
+    padding-top: 14px;
+    border-top: 1px solid rgba(24, 36, 59, 0.08);
 }
 
 .rp-auth-perk-dot {
+    font-family: 'JetBrains Mono', monospace;
     width: 24px;
     height: 24px;
-    border-radius: 8px;
-    background: #EEF2FD;
+    border-radius: 6px;
+    background: rgba(49, 91, 219, 0.09);
     color: #315BDB;
-    font-size: 13px;
-    font-weight: 800;
+    font-size: 12px;
+    font-weight: 700;
     display: flex;
     align-items: center;
     justify-content: center;
@@ -133,15 +139,15 @@ footer {
 }
 
 .rp-auth-perk-title {
-    font-size: 14.5px;
+    font-size: 15px;
     font-weight: 700;
-    color: #132038;
+    color: #18243B;
 }
 
 .rp-auth-perk-desc {
-    font-size: 13.5px;
-    color: #556680;
-    line-height: 1.45;
+    font-size: 14px;
+    color: #697386;
+    line-height: 1.48;
 }
 
 .rp-auth-divider {
@@ -149,7 +155,7 @@ footer {
     align-items: center;
     gap: 12px;
     margin: 16px 0;
-    color: #7D8BA1;
+    color: #697386;
     font-size: 13px;
     font-weight: 600;
 }
@@ -159,7 +165,7 @@ footer {
     content: "";
     flex: 1;
     height: 1px;
-    background: #E2E8F3;
+    background: rgba(24, 36, 59, 0.12);
 }
 
 .rp-google-btn {
@@ -169,67 +175,69 @@ footer {
     gap: 10px;
     width: 100%;
     padding: 11px 16px;
-    border-radius: 11px;
-    background: #FFFFFF;
-    border: 1px solid #D3DCEF;
-    color: #1F2F49 !important;
+    border-radius: 9px;
+    background: rgba(255, 255, 255, 0.92);
+    border: 1px solid rgba(24, 36, 59, 0.16);
+    color: #18243B !important;
     text-decoration: none !important;
     font-size: 15px;
     font-weight: 600;
-    box-shadow: 0 2px 6px rgba(19, 32, 56, 0.04);
-    transition: all 0.16s ease;
+    transition: all 0.15s ease;
     box-sizing: border-box;
 }
 
 .rp-google-btn:hover {
-    background: #F6F8FE;
-    border-color: #9FB2DF;
-    transform: translateY(-1px);
-    box-shadow: 0 6px 14px rgba(49, 91, 219, 0.09);
+    background: #FFFFFF;
+    border-color: #315BDB;
+    color: #315BDB !important;
 }
 
 .main .stButton > button[kind="primary"] {
-    background: linear-gradient(135deg, #315BDB 0%, #8270E8 100%) !important;
-    border: none !important;
+    background: #315BDB !important;
+    border: 1px solid #315BDB !important;
     color: #FFFFFF !important;
-    border-radius: 11px !important;
+    border-radius: 9px !important;
     min-height: 44px !important;
     font-size: 15.5px !important;
     font-weight: 600 !important;
-    box-shadow: 0 6px 18px rgba(49, 91, 219, 0.25) !important;
+}
+
+.main .stButton > button[kind="primary"]:hover {
+    background: #2548B8 !important;
+    border-color: #2548B8 !important;
 }
 
 .main .stButton > button[kind="secondary"] {
-    background: #FFFFFF !important;
-    border: 1px solid #D3DCEF !important;
-    color: #253651 !important;
-    border-radius: 11px !important;
+    background: rgba(255, 255, 255, 0.72) !important;
+    border: 1px solid rgba(24, 36, 59, 0.16) !important;
+    color: #18243B !important;
+    border-radius: 9px !important;
     min-height: 42px !important;
     font-size: 14.5px !important;
     font-weight: 600 !important;
 }
 
 .stTextInput > div > div > input {
-    border-radius: 11px !important;
+    border-radius: 9px !important;
     min-height: 46px !important;
-    border: 1px solid #D3DCEF !important;
-    background: #FFFFFF !important;
+    border: 1px solid rgba(24, 36, 59, 0.16) !important;
+    background: rgba(255, 255, 255, 0.90) !important;
     font-size: 15.5px !important;
 }
 
 div[data-testid="stVerticalBlockBorderWrapper"] {
-    background: rgba(255, 255, 255, 0.94) !important;
+    background: rgba(255, 255, 255, 0.82) !important;
     backdrop-filter: blur(14px);
-    border: 1px solid #DCE4F5 !important;
-    border-radius: 22px !important;
-    padding: 26px 28px !important;
-    box-shadow: 0 18px 46px rgba(49, 91, 219, 0.09) !important;
+    border: 1px solid rgba(24, 36, 59, 0.12) !important;
+    border-radius: 14px !important;
+    padding: 24px 26px !important;
+    box-shadow: 0 10px 30px rgba(24, 36, 59, 0.05) !important;
 }
 </style>
 """
 
 _LOGO_SVG = (
-    '<svg width="21" height="21" viewBox="0 0 24 24" fill="none" '
+    '<svg width="19" height="19" viewBox="0 0 24 24" fill="none" '
     'stroke="#FFFFFF" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">'
     '<circle cx="12" cy="5" r="2.2"/><circle cx="5.5" cy="17.5" r="2.2"/>'
     '<circle cx="18.5" cy="17.5" r="2.2"/>'
@@ -246,7 +254,7 @@ _GOOGLE_SVG = (
 
 
 def read_session_cookie() -> Optional[str]:
-    """Read the persistent session token cookie via Streamlit 1.69 st.context.cookies."""
+    """Read the persistent session token cookie via Streamlit st.context.cookies."""
     cookie_name = get_settings().auth_cookie_name
     try:
         return st.context.cookies.get(cookie_name)
@@ -320,7 +328,6 @@ def perform_logout() -> None:
 def try_restore_persistent_session() -> bool:
     """Restore an authenticated user session from session_state or persistent browser cookie."""
     if st.session_state.get("auth_user") and st.session_state.get("auth_session_token"):
-        # Re-validate lightly against SQLite so revoked/expired sessions fail cleanly
         user = validate_session_token(st.session_state.get("auth_session_token"))
         if user:
             st.session_state["auth_user"] = user
@@ -354,25 +361,25 @@ def _render_side_showcase() -> None:
 <div class="rp-auth-side-title">
 Your personal <span class="rp-auth-side-grad">AI research</span> knowledge workspace.
 </div>
-<p style="font-size:15px; color:#556680; line-height:1.58; margin:0 0 18px 0;">
+<p style="font-size:15.5px; color:#697386; line-height:1.6; margin:0 0 18px 0;">
 Sign in to continue your private notebooks, uploaded PDFs, saved discoveries, literature reviews, and multi-LLM analyses.
 </p>
 <div class="rp-auth-perk">
-<div class="rp-auth-perk-dot">&#10003;</div>
+<div class="rp-auth-perk-dot">01</div>
 <div>
 <div class="rp-auth-perk-title">Private, Persistent Workspace</div>
 <div class="rp-auth-perk-desc">All papers, notebooks, summaries, and comparisons stay tied securely to your account.</div>
 </div>
 </div>
 <div class="rp-auth-perk">
-<div class="rp-auth-perk-dot">&#10003;</div>
+<div class="rp-auth-perk-dot">02</div>
 <div>
 <div class="rp-auth-perk-title">Evidence-Grounded AI</div>
 <div class="rp-auth-perk-desc">Hybrid BM25 + vector search with page-level citations and resilient Gemini &amp; Groq failover.</div>
 </div>
 </div>
 <div class="rp-auth-perk">
-<div class="rp-auth-perk-dot">&#10003;</div>
+<div class="rp-auth-perk-dot">03</div>
 <div>
 <div class="rp-auth-perk-title">Global Scholarly Discovery</div>
 <div class="rp-auth-perk-desc">Search OpenAlex, Crossref, arXiv, Semantic Scholar, and PubMed in parallel.</div>
@@ -393,22 +400,20 @@ def _render_google_button(label: str, key_suffix: str) -> None:
                 unsafe_allow_html=True,
             )
             return
-    if st.button(f"G   {label}", key=f"auth_google_info_{key_suffix}", width="stretch"):
+    if st.button(label, icon=":material/account_circle:", key=f"auth_google_info_{key_suffix}", width="stretch"):
         st.info(
-            "Real Google OAuth 2.0 is ready to activate — add **`GOOGLE_CLIENT_ID`** and "
-            "**`GOOGLE_CLIENT_SECRET`** to your `.env` file or `.streamlit/secrets.toml` "
-            "(see **AUTH_SETUP.md** for the exact Google Cloud Console steps)."
+            "Google OAuth 2.0 is ready to activate — add **`GOOGLE_CLIENT_ID`** and "
+            "**`GOOGLE_CLIENT_SECRET`** to your `.env` file or `.streamlit/secrets.toml`."
         )
 
 
 def render_auth_page(mode: str = "login") -> None:
     """Render either the Login or Create Account authentication view."""
-    st.markdown(AUTH_CSS, unsafe_allow_html=True)
+    st.html(AUTH_CSS)
 
-    # Top back link
-    bc1, _ = st.columns([1.4, 5.0])
+    bc1, _ = st.columns([1.45, 5.0])
     with bc1:
-        if st.button("← Back to Home", key=f"auth_back_home_{mode}", width="stretch"):
+        if st.button("Back to Home", icon=":material/arrow_back:", key=f"auth_back_home_{mode}", width="stretch"):
             st.session_state["show_landing"] = True
             st.session_state["auth_view"] = None
             st.rerun()
@@ -430,7 +435,7 @@ def render_auth_page(mode: str = "login") -> None:
                     unsafe_allow_html=True,
                 )
                 email = st.text_input("Email address", placeholder="you@university.edu", key="login_email")
-                pw_col1, pw_col2 = st.columns([4.0, 1.1])
+                pw_col1, pw_col2 = st.columns([4.0, 1.15], vertical_alignment="bottom")
                 show_pw = st.session_state.get("login_show_pw", False)
                 with pw_col1:
                     password = st.text_input(
@@ -440,7 +445,6 @@ def render_auth_page(mode: str = "login") -> None:
                         key="login_password",
                     )
                 with pw_col2:
-                    st.markdown("<div style='height:28px'></div>", unsafe_allow_html=True)
                     if st.button("Hide" if show_pw else "Show", key="login_toggle_pw", width="stretch"):
                         st.session_state["login_show_pw"] = not show_pw
                         st.rerun()
@@ -457,7 +461,7 @@ def render_auth_page(mode: str = "login") -> None:
 
                 _render_google_button("Continue with Google", "login")
 
-                st.markdown("<div style='height:10px'></div>", unsafe_allow_html=True)
+                st.space("small")
                 with st.expander("Forgot password?", expanded=False):
                     rp_email = st.text_input("Account email", value=email, key="reset_req_email")
                     if st.button("Send Reset Code", key="reset_req_btn", width="stretch"):
@@ -479,7 +483,7 @@ def render_auth_page(mode: str = "login") -> None:
                         else:
                             st.error(up_out["error"])
 
-                st.markdown("<div style='height:8px'></div>", unsafe_allow_html=True)
+                st.space("small")
                 if st.button("New to ResearchPilot? Create an Account", width="stretch", key="login_go_register"):
                     st.session_state["auth_view"] = "register"
                     st.session_state["show_landing"] = False
@@ -494,7 +498,7 @@ def render_auth_page(mode: str = "login") -> None:
                 full_name = st.text_input("Full name", placeholder="Dr. Maya Rao", key="reg_full_name")
                 email = st.text_input("Email address", placeholder="you@university.edu", key="reg_email")
                 show_pw = st.session_state.get("reg_show_pw", False)
-                rc1, rc2 = st.columns([4.0, 1.1])
+                rc1, rc2 = st.columns([4.0, 1.15], vertical_alignment="bottom")
                 with rc1:
                     password = st.text_input(
                         "Password",
@@ -503,7 +507,6 @@ def render_auth_page(mode: str = "login") -> None:
                         key="reg_password",
                     )
                 with rc2:
-                    st.markdown("<div style='height:28px'></div>", unsafe_allow_html=True)
                     if st.button("Hide" if show_pw else "Show", key="reg_toggle_pw", width="stretch"):
                         st.session_state["reg_show_pw"] = not show_pw
                         st.rerun()
@@ -524,7 +527,7 @@ def render_auth_page(mode: str = "login") -> None:
 
                 _render_google_button("Continue with Google", "register")
 
-                st.markdown("<div style='height:10px'></div>", unsafe_allow_html=True)
+                st.space("small")
                 if st.button("Already have an account? Sign In", width="stretch", key="reg_go_login"):
                     st.session_state["auth_view"] = "login"
                     st.session_state["show_landing"] = False

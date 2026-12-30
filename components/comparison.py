@@ -1,6 +1,8 @@
-"""Multi-paper Comparison component with side-by-side matrix, insights, and saved reports."""
+"""Multi-paper Comparison Workbench — Side-by-side matrix & convergence/divergence columns."""
 
 from __future__ import annotations
+
+import html
 
 import pandas as pd
 import streamlit as st
@@ -16,7 +18,7 @@ from utils.helpers import sanitize_filename
 def render_comparison() -> None:
     render_page_header(
         "Paper Comparison",
-        "Compare two or more uploaded research papers side-by-side across objectives, methodologies, algorithms, datasets, metrics, contributions, and limitations.",
+        "Benchmark two or more research papers side-by-side across objectives, methodologies, algorithms, datasets, metrics, and limitations.",
         eyebrow="RESEARCH SYNTHESIS",
     )
     render_llm_notice()
@@ -24,9 +26,9 @@ def render_comparison() -> None:
     papers = list_papers()
     if len(papers) < 2:
         render_empty_state(
-            "⚖️",
+            "CMP",
             "Select At Least Two Papers",
-            "Upload at least two research PDFs in the Research Library to generate side-by-side comparison matrices.",
+            "Upload or save at least two research papers in My Sources to generate side-by-side comparison matrices.",
         )
         return
 
@@ -42,7 +44,7 @@ def render_comparison() -> None:
         key="cmp_papers_multi",
     )
 
-    c1, c2, c3 = st.columns([2.4, 1.2, 1.3])
+    c1, c2, c3 = st.columns([2.4, 1.2, 1.3], vertical_alignment="bottom")
     with c1:
         custom_title = st.text_input(
             "Report title (optional)",
@@ -51,7 +53,6 @@ def render_comparison() -> None:
         )
     settings = get_settings()
     with c2:
-        st.markdown("<div style='height:26px'></div>", unsafe_allow_html=True)
         use_llm = st.checkbox(
             "AI Insights (LLM)",
             value=settings.is_llm_configured,
@@ -59,8 +60,13 @@ def render_comparison() -> None:
             key="cmp_use_llm",
         )
     with c3:
-        st.markdown("<div style='height:22px'></div>", unsafe_allow_html=True)
-        run_btn = st.button("⚖️ Generate Comparison", type="primary", width="stretch", key="cmp_run_btn")
+        run_btn = st.button(
+            "Generate Comparison",
+            icon=":material/compare_arrows:",
+            type="primary",
+            width="stretch",
+            key="cmp_run_btn",
+        )
 
     if run_btn:
         if len(selected_ids) < 2:
@@ -83,13 +89,13 @@ def render_comparison() -> None:
     if not comparisons:
         return
 
-    st.markdown('<div class="rp-section-label" style="margin-top:16px;">Saved Comparison Reports</div>', unsafe_allow_html=True)
+    st.markdown('<div class="rp-section-label">Saved Comparison Reports</div>', unsafe_allow_html=True)
     comp_map = {c.id: c for c in comparisons}
     active_id = st.session_state.get("active_comparison_id")
     ids = [c.id for c in comparisons]
     default_idx = ids.index(active_id) if active_id in ids else 0
 
-    sel_c1, sel_c2 = st.columns([4.0, 0.9])
+    sel_c1, sel_c2 = st.columns([4.0, 0.9], vertical_alignment="center")
     with sel_c1:
         chosen_id = st.selectbox(
             "Open saved report",
@@ -100,7 +106,7 @@ def render_comparison() -> None:
             key="cmp_saved_selector",
         )
     with sel_c2:
-        if st.button("🗑️ Delete", key="cmp_del_btn", width="stretch"):
+        if st.button("Delete", icon=":material/delete:", key="cmp_del_btn", width="stretch"):
             delete_comparison(chosen_id)
             st.rerun()
 
@@ -108,32 +114,33 @@ def render_comparison() -> None:
     rows = report.comparison_table
     if rows:
         df = pd.DataFrame(rows)
-        st.dataframe(df, width="stretch", hide_index=True)
+        st.dataframe(df, width="stretch", hide_index=True, alt="Side-by-side comparison matrix across selected research papers")
 
-    sc1, sc2 = st.columns(2)
+    # Open Editorial Convergence & Divergence Columns (Zero Card Clutter)
+    sc1, sc2 = st.columns(2, gap="large")
     with sc1:
         st.markdown('<div class="rp-section-label">Key Similarities</div>', unsafe_allow_html=True)
-        st.markdown(
-            '<div class="rp-card">'
-            + "".join(f"<div style='margin-bottom:6px;font-size:13.5px;'>• {s}</div>" for s in report.similarities)
-            + "</div>",
-            unsafe_allow_html=True,
+        sim_items = "".join(
+            f'<div class="rp-compare-item">{html.escape(str(s))}</div>' for s in report.similarities
         )
+        st.markdown(f'<div class="rp-compare-col" style="border-top-color:#047857;">{sim_items}</div>', unsafe_allow_html=True)
+
     with sc2:
         st.markdown('<div class="rp-section-label">Key Differences</div>', unsafe_allow_html=True)
-        st.markdown(
-            '<div class="rp-card">'
-            + "".join(f"<div style='margin-bottom:6px;font-size:13.5px;'>• {d}</div>" for d in report.differences)
-            + "</div>",
-            unsafe_allow_html=True,
+        diff_items = "".join(
+            f'<div class="rp-compare-item">{html.escape(str(d))}</div>' for d in report.differences
         )
+        st.markdown(f'<div class="rp-compare-col" style="border-top-color:#315BDB;">{diff_items}</div>', unsafe_allow_html=True)
 
     if report.ai_insights:
-        st.markdown('<div class="rp-section-label">Comparative Insights</div>', unsafe_allow_html=True)
-        with st.container(border=True):
-            st.markdown(report.ai_insights)
+        st.markdown('<div class="rp-section-label">Comparative Synthesis</div>', unsafe_allow_html=True)
+        st.markdown(
+            f'<div class="rp-reading-pane" style="max-width:none; padding:12px 20px 6px 20px; margin-bottom:4px;">'
+            f'<div class="rp-reading-kicker">Cross-Study Insights · {html.escape(report.title[:70])}</div></div>',
+            unsafe_allow_html=True,
+        )
+        st.markdown(report.ai_insights)
 
-    # Exports
     sections = [
         {"heading": "Comparison Matrix", "table": rows},
         {"heading": "Key Similarities", "bullets": report.similarities},
@@ -145,20 +152,22 @@ def render_comparison() -> None:
     with ex1:
         docx_data = export_report_to_docx(report.title, "Multi-Paper Comparative Research Matrix", sections)
         st.download_button(
-            "⬇ Export DOCX",
+            "Export DOCX",
             data=docx_data,
             file_name=f"{stem}.docx",
             mime="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+            icon=":material/download:",
             width="stretch",
             key="cmp_dl_docx",
         )
     with ex2:
         pdf_data = export_report_to_pdf(report.title, "Multi-Paper Comparative Research Matrix", sections)
         st.download_button(
-            "⬇ Export PDF",
+            "Export PDF",
             data=pdf_data,
             file_name=f"{stem}.pdf",
             mime="application/pdf",
+            icon=":material/download:",
             width="stretch",
             key="cmp_dl_pdf",
         )

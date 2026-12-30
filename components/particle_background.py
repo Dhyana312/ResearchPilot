@@ -26,11 +26,15 @@ _PROFILE_BACKGROUNDS = {
         "#FAFAFF"
     ),
     "dashboard": (
-        "radial-gradient(circle at 88% 6%, rgba(130, 112, 232, 0.055), transparent 34%),"
-        "radial-gradient(circle at 12% 20%, rgba(49, 91, 219, 0.045), transparent 38%),"
+        "radial-gradient(circle at 86% 8%, rgba(130, 112, 232, 0.065), transparent 38%),"
+        "radial-gradient(circle at 14% 22%, rgba(49, 91, 219, 0.055), transparent 40%),"
+        "radial-gradient(circle at 52% 92%, rgba(85, 198, 232, 0.045), transparent 42%),"
         "#FAFAFF"
     ),
-    "subtle": "#FAFAFF",
+    "subtle": (
+        "radial-gradient(circle at 88% 10%, rgba(130, 112, 232, 0.045), transparent 36%),"
+        "#FAFAFF"
+    ),
 }
 
 _DASHBOARD_PAGES = {"Home", "Dashboard", "Discover Research", "Knowledge Graph"}

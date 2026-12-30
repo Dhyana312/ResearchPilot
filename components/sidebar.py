@@ -1,6 +1,8 @@
-"""Modern collapsible sidebar navigation for ResearchPilot."""
+"""Compact Linear-inspired sidebar navigation for ResearchPilot."""
 
 from __future__ import annotations
+
+import html
 
 import streamlit as st
 
@@ -12,40 +14,40 @@ NAV_SECTIONS = [
     (
         "WORKSPACE",
         [
-            ("Home", "🏠  Home"),
-            ("My Notebooks", "📓  My Notebooks"),
-            ("Discover Research", "🌐  Discover Research"),
-            ("My Sources", "📚  My Sources"),
+            ("Home", "Home", ":material/home:"),
+            ("My Notebooks", "My Notebooks", ":material/book_2:"),
+            ("Discover Research", "Discover Research", ":material/travel_explore:"),
+            ("My Sources", "My Sources", ":material/library_books:"),
         ],
     ),
     (
-        "AI INTELLIGENCE",
+        "INTELLIGENCE",
         [
-            ("Research Assistant", "🤖  Research Assistant"),
-            ("Paper Analysis", "🔬  Paper Analysis"),
-            ("AI Summarizer", "📝  AI Summarizer"),
-            ("Semantic Search", "🔎  Semantic Search"),
+            ("Research Assistant", "Research Assistant", ":material/psychology:"),
+            ("Paper Analysis", "Paper Analysis", ":material/biotech:"),
+            ("AI Summarizer", "AI Summarizer", ":material/summarize:"),
+            ("Semantic Search", "Semantic Search", ":material/manage_search:"),
         ],
     ),
     (
-        "RESEARCH SYNTHESIS",
+        "SYNTHESIS",
         [
-            ("Paper Comparison", "⚖️  Paper Comparison"),
-            ("Literature Review", "📖  Literature Review"),
-            ("Knowledge Graph", "🕸️  Knowledge Graph"),
+            ("Paper Comparison", "Paper Comparison", ":material/compare_arrows:"),
+            ("Literature Review", "Literature Review", ":material/menu_book:"),
+            ("Knowledge Graph", "Knowledge Graph", ":material/hub:"),
         ],
     ),
     (
         "SYSTEM",
         [
-            ("Settings", "⚙️  Settings"),
+            ("Settings", "Settings", ":material/settings:"),
         ],
     ),
 ]
 
 
 def render_sidebar() -> str:
-    """Render sidebar branding, grouped navigation, and live workspace + LLM status."""
+    """Render compact translucent sidebar navigation, live status, and user profile."""
     if "current_page" not in st.session_state:
         st.session_state["current_page"] = "Home"
 
@@ -54,24 +56,28 @@ def render_sidebar() -> str:
 
     with st.sidebar:
         st.markdown(
-            """
-            <div class="rp-brand-box">
-                <div class="rp-brand-mark">RP</div>
-                <div>
-                    <div class="rp-brand-title">ResearchPilot</div>
-                    <div class="rp-brand-sub">AI Research Workspace</div>
-                </div>
-            </div>
-            """,
+            '<div class="rp-brand-box">'
+            '<div class="rp-brand-mark" aria-hidden="true">'
+            '<svg width="20" height="20" viewBox="0 0 24 24" fill="none">'
+            '<circle cx="12" cy="5" r="2.2" fill="#FFFFFF"/>'
+            '<circle cx="5.5" cy="17.5" r="2.2" fill="#55C6E8"/>'
+            '<circle cx="18.5" cy="17.5" r="2.2" fill="#FFFFFF"/>'
+            '<path d="M12 7.2L6.6 15.6M12 7.2L17.4 15.6M7.7 17.5H16.3" stroke="#FFFFFF" stroke-width="1.8" stroke-linecap="round"/>'
+            "</svg></div>"
+            '<div style="min-width:0;">'
+            '<div class="rp-brand-title">ResearchPilot</div>'
+            '<div class="rp-brand-sub">Academic Workspace</div>'
+            "</div></div>",
             unsafe_allow_html=True,
         )
 
         for group_label, items in NAV_SECTIONS:
             st.markdown(f'<div class="rp-nav-group">{group_label}</div>', unsafe_allow_html=True)
-            for page_key, label in items:
+            for page_key, label, icon_name in items:
                 is_active = current == page_key
                 if st.button(
                     label,
+                    icon=icon_name,
                     key=f"nav_btn_{page_key.lower().replace(' ', '_')}",
                     type="primary" if is_active else "secondary",
                     width="stretch",
@@ -92,23 +98,28 @@ def render_sidebar() -> str:
 
             snap = get_llm_router().get_status_snapshot()
             active_disp = snap.get("active_provider_display", settings.llm_provider.title())
-            fb_tag = " · Failover ON" if settings.enable_auto_failover and settings.fallback_provider_list else ""
-            llm_line = f"🟢 {active_disp}{fb_tag}"
+            short_disp = active_disp.replace("Google ", "").strip()
+            fb_tag = " · Failover" if settings.enable_auto_failover and settings.fallback_provider_list else ""
+            dot_color = "#10B981"
+            llm_line = f"{html.escape(short_disp)}{html.escape(fb_tag)}"
         else:
-            llm_line = "🟡 Local NLP Mode"
+            dot_color = "#8270E8"
+            llm_line = "Local NLP Engine"
 
+        src_lbl = "source" if paper_cnt == 1 else "sources"
+        nb_lbl = "notebook" if nb_cnt == 1 else "notebooks"
         st.markdown(
-            f"""
-            <div class="rp-status-pill">
-                <div style="font-weight:700; color:#132038; margin-bottom:2px;">Workspace Status</div>
-                <div>{llm_line}</div>
-                <div style="margin-top:2px; color:#5F6F87;">{paper_cnt} source(s) • {nb_cnt} notebook(s)</div>
-            </div>
-            """,
+            f'<div class="rp-sidebar-meta">'
+            f'<div class="rp-sidebar-meta-row">'
+            f'<span class="rp-live-dot" style="background:{dot_color};"></span>'
+            f'<span class="rp-sidebar-llm">{llm_line}</span>'
+            f"</div>"
+            f'<div class="rp-sidebar-counts">{paper_cnt} {src_lbl} · {nb_cnt} {nb_lbl}</div>'
+            f"</div>",
             unsafe_allow_html=True,
         )
 
-        # Authenticated User Profile & Logout Footer
+        # Authenticated User Profile & Sign Out Footer
         auth_user = st.session_state.get("auth_user")
         if auth_user:
             name = auth_user.get("full_name") or "Researcher"
@@ -116,18 +127,15 @@ def render_sidebar() -> str:
             provider = (auth_user.get("auth_provider") or "email").title()
             initials = "".join(part[0].upper() for part in name.split()[:2]) or "U"
             st.markdown(
-                f"""
-                <div class="rp-status-pill" style="margin-top:8px; display:flex; align-items:center; gap:10px; background:#FFFFFF;">
-                    <div style="width:34px;height:34px;border-radius:10px;background:linear-gradient(135deg,#315BDB,#8270E8);color:#FFFFFF;font-weight:800;font-size:13px;display:flex;align-items:center;justify-content:center;flex-shrink:0;">{initials}</div>
-                    <div style="overflow:hidden;">
-                        <div style="font-weight:700;color:#132038;font-size:13.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">{name}</div>
-                        <div style="font-size:11.5px;color:#5F6F87;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">{email} · {provider}</div>
-                    </div>
-                </div>
-                """,
+                f'<div class="rp-profile-row">'
+                f'<div class="rp-profile-avatar">{html.escape(initials)}</div>'
+                f'<div style="min-width:0; flex:1;">'
+                f'<div class="rp-profile-name">{html.escape(name)}</div>'
+                f'<div class="rp-profile-email">{html.escape(email)} · {html.escape(provider)}</div>'
+                f"</div></div>",
                 unsafe_allow_html=True,
             )
-            if st.button("🚪  Log Out", key="sidebar_logout_btn", width="stretch"):
+            if st.button("Sign out", icon=":material/logout:", key="sidebar_logout_btn", width="stretch"):
                 from components.auth_pages import perform_logout
 
                 perform_logout()

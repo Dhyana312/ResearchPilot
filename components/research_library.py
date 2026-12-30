@@ -1,4 +1,4 @@
-"""Research Library component: multi-PDF upload, metadata table, status, retry, logs, and indexing."""
+"""My Sources component — Clean academic document ledger and PDF ingestion."""
 
 from __future__ import annotations
 
@@ -11,6 +11,7 @@ from components.ui_helpers import (
     navigate_to,
     render_empty_state,
     render_page_header,
+    render_stat_strip,
     status_badge,
 )
 from config.settings import get_settings
@@ -31,15 +32,30 @@ def render_research_library() -> None:
     settings = get_settings()
     render_page_header(
         "My Sources",
-        "Manage all uploaded research PDFs and globally discovered papers saved from OpenAlex, Crossref, Semantic Scholar, arXiv, and PubMed.",
-        eyebrow="WORKSPACE",
+        "Manage uploaded PDF manuscripts and saved papers from OpenAlex, Crossref, Semantic Scholar, arXiv, and PubMed.",
+        eyebrow="WORKSPACE SOURCE LEDGER",
     )
 
-    # Upload Panel
-    with st.expander("📤  Upload Academic Research PDFs", expanded=True):
+    all_papers_unfiltered = list_papers()
+    total_cnt = len(all_papers_unfiltered)
+    indexed_cnt = sum(1 for p in all_papers_unfiltered if p.is_indexed)
+    analyzed_cnt = sum(1 for p in all_papers_unfiltered if p.is_analyzed)
+    chunks_cnt = sum(int(p.chunk_count or 0) for p in all_papers_unfiltered)
+
+    render_stat_strip(
+        [
+            ("Saved Sources", total_cnt, "Total documents"),
+            ("Vector Indexed", indexed_cnt, f"{chunks_cnt:,} chunks"),
+            ("15-Field Analyzed", analyzed_cnt, "Structured schema"),
+            ("PDF Limit", f"{settings.max_upload_size_mb} MB", "SHA-256 deduplicated"),
+        ]
+    )
+
+    # Clean Upload Panel
+    with st.expander("Upload Academic Research PDFs", expanded=(total_cnt == 0), icon=":material/upload_file:"):
         st.caption(
-            f"Supports multiple PDF uploads up to **{settings.max_upload_size_mb} MB** each. "
-            "Duplicate files are automatically detected via SHA-256 content hash."
+            f"Upload multiple PDFs (up to **{settings.max_upload_size_mb} MB** each). "
+            "Duplicates are detected automatically via SHA-256 hash."
         )
         uploaded_files = st.file_uploader(
             "Choose PDF file(s)",
@@ -48,7 +64,7 @@ def render_research_library() -> None:
             key="library_pdf_uploader",
             label_visibility="collapsed",
         )
-        uc1, uc2, uc3 = st.columns([1.4, 1.4, 2.0])
+        uc1, uc2, uc3 = st.columns([1.4, 1.4, 2.0], vertical_alignment="center")
         with uc1:
             auto_index = st.checkbox("Auto-index in ChromaDB", value=True, key="lib_auto_index")
         with uc2:
@@ -56,6 +72,7 @@ def render_research_library() -> None:
         with uc3:
             process_btn = st.button(
                 "Process Uploaded PDFs",
+                icon=":material/upload:",
                 type="primary",
                 disabled=not uploaded_files,
                 width="stretch",
@@ -100,8 +117,8 @@ def render_research_library() -> None:
                 kg_service.rebuild_graph()
             prog.progress(1.0, text="Upload pipeline complete.")
 
-    # Filter Bar
-    fc1, fc2, fc3, fc4 = st.columns([2.2, 1.1, 1.1, 1.1])
+    # Filter & Sync Bar
+    fc1, fc2, fc3, fc4 = st.columns([2.2, 1.1, 1.1, 1.15], vertical_alignment="center")
     with fc1:
         q = st.text_input(
             "Filter papers",
@@ -116,7 +133,6 @@ def render_research_library() -> None:
             label_visibility="collapsed",
             key="lib_status_filter",
         )
-    all_papers_unfiltered = list_papers()
     domains = ["All"] + sorted({p.domain for p in all_papers_unfiltered if p.domain})
     with fc3:
         domain_filter = st.selectbox(
@@ -126,7 +142,7 @@ def render_research_library() -> None:
             key="lib_domain_filter",
         )
     with fc4:
-        if st.button("🔄 Sync Vector Index", width="stretch", key="lib_sync_vectors_btn"):
+        if st.button("Sync Index", icon=":material/sync:", width="stretch", key="lib_sync_vectors_btn"):
             with st.spinner("Synchronizing SQLite chunks with ChromaDB..."):
                 out = VectorService().reindex_all_papers()
             if out["failed"]:
@@ -135,23 +151,22 @@ def render_research_library() -> None:
                     f"Issues: {'; '.join(out['failed'][:2])}"
                 )
             else:
-                st.success(
-                    f"Synchronized {out['succeeded']} paper(s) ({out['total_chunks']} vector chunks)."
-                )
+                st.success(f"Synchronized {out['succeeded']} paper(s) ({out['total_chunks']} vector chunks).")
 
     papers = list_papers(status_filter=status_filter, domain_filter=domain_filter, search_query=q)
     notebooks = list_notebooks()
 
     if not papers:
         render_empty_state(
-            "📄",
-            "No Papers Match Your View",
-            "Upload one or more academic PDFs above or clear your active search filters.",
+            "PDF",
+            "No Sources Match Your View",
+            "Upload one or more academic PDFs above, save papers from Discover Research, or clear active filters.",
         )
         return
 
-    st.caption(f"Showing **{len(papers)}** paper(s)")
+    st.caption(f"Showing **{len(papers)}** source(s)")
 
+    # Clean Open Ledger Rows (No stacked white boxes)
     for p in papers:
         badges = status_badge(p.processing_status)
         if p.source_type == "discovered_api":
@@ -163,48 +178,29 @@ def render_research_library() -> None:
         if p.is_analyzed:
             badges += status_badge("analyzed")
 
-        authors_disp = html.escape(p.authors_text or "Not detected")
+        authors_disp = html.escape(p.authors_text or "Authors not detected")
         year_disp = str(p.publication_year) if p.publication_year else "n.d."
         doi_disp = html.escape(p.doi) if p.doi else "—"
-        upload_disp = p.uploaded_at.strftime("%Y-%m-%d %H:%M") if p.uploaded_at else "—"
+        upload_disp = p.uploaded_at.strftime("%Y-%m-%d") if p.uploaded_at else "—"
         size_disp = format_file_size(p.file_size_bytes or 0)
 
         st.markdown(
-            f"""
-            <div class="rp-card">
-                <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:12px;">
-                    <div>
-                        <div class="rp-card-title">{html.escape(p.title)}</div>
-                        <div class="rp-card-meta">
-                            <b>Authors:</b> {authors_disp} &nbsp;|&nbsp;
-                            <b>Year:</b> {year_disp} &nbsp;|&nbsp;
-                            <b>DOI:</b> {doi_disp}
-                        </div>
-                        <div class="rp-card-meta" style="margin-bottom:6px;">
-                            <b>Domain:</b> {html.escape(p.domain)} &nbsp;|&nbsp;
-                            <b>Pages:</b> {p.page_count} &nbsp;|&nbsp;
-                            <b>Words:</b> {p.word_count:,} &nbsp;|&nbsp;
-                            <b>Chunks:</b> {p.chunk_count} &nbsp;|&nbsp;
-                            <b>Size:</b> {size_disp} &nbsp;|&nbsp;
-                            <b>Uploaded:</b> {upload_disp}
-                        </div>
-                        <div>{badges}</div>
-                    </div>
-                </div>
-            </div>
-            """,
+            f'<div class="rp-feed-item">'
+            f'<div style="margin-bottom:5px;">{badges}</div>'
+            f'<div class="rp-feed-title">{html.escape(p.title)}</div>'
+            f'<div class="rp-feed-meta">'
+            f'<b>{authors_disp}</b> · {year_disp} · {html.escape(p.domain)} · DOI {doi_disp} · '
+            f'{p.page_count}p · {p.word_count:,}w · {p.chunk_count} chunks · {size_disp} · {upload_disp}'
+            f"</div></div>",
             unsafe_allow_html=True,
         )
 
-        a1, a2, a3, a4, a5, a6 = st.columns([1.0, 1.0, 1.0, 1.15, 1.0, 0.75])
-        with a1:
-            if st.button("🔬 Analyze", key=f"lib_an_{p.id}", width="stretch"):
+        with st.container(horizontal=True, gap="medium"):
+            if st.button("Analyse Paper", type="tertiary", icon=":material/biotech:", key=f"lib_an_{p.id}"):
                 navigate_to("Paper Analysis", paper_id=p.id)
-        with a2:
-            if st.button("📝 Summary", key=f"lib_sum_{p.id}", width="stretch"):
+            if st.button("Summarise", type="tertiary", icon=":material/summarize:", key=f"lib_sum_{p.id}"):
                 navigate_to("AI Summarizer", paper_id=p.id)
-        with a3:
-            if st.button("⚡ Index", key=f"lib_idx_{p.id}", width="stretch", disabled=p.chunk_count == 0):
+            if st.button("Index Vectors", type="tertiary", icon=":material/bolt:", key=f"lib_idx_{p.id}", disabled=p.chunk_count == 0):
                 with st.spinner("Generating embeddings..."):
                     res = VectorService().index_paper_chunks(p.id)
                 if res["success"]:
@@ -212,8 +208,7 @@ def render_research_library() -> None:
                     st.rerun()
                 else:
                     st.error(res["error"])
-        with a4:
-            if st.button("🔁 Retry Extract", key=f"lib_retry_{p.id}", width="stretch"):
+            if st.button("Re-extract PDF", type="tertiary", icon=":material/refresh:", key=f"lib_retry_{p.id}"):
                 with st.spinner("Re-extracting PDF..."):
                     rr = retry_paper_processing(p.id)
                 if rr.success:
@@ -221,28 +216,25 @@ def render_research_library() -> None:
                     st.rerun()
                 else:
                     st.warning(rr.message)
-        with a5:
+
+        lib_nb_col, lib_del_col, _ = st.columns([1.4, 0.9, 2.7], vertical_alignment="center")
+        with lib_nb_col:
             if notebooks:
                 nb_options = {nb["id"]: nb["name"] for nb in notebooks}
                 sel_nb = st.selectbox(
                     "Notebook",
                     options=list(nb_options.keys()),
-                    format_func=lambda nid: f"+ {nb_options[nid][:16]}",
+                    format_func=lambda nid: f"+ {nb_options[nid][:22]}",
                     index=None,
-                    placeholder="Add to...",
+                    placeholder="Add to notebook...",
                     label_visibility="collapsed",
                     key=f"lib_nb_sel_{p.id}",
                 )
                 if sel_nb is not None:
                     added = add_paper_to_notebook(sel_nb, p.id)
-                    if added:
-                        st.toast(f"Added to {nb_options[sel_nb]}")
-                    else:
-                        st.toast("Already in that notebook")
-            else:
-                st.caption("No notebooks")
-        with a6:
-            if st.button("🗑️", key=f"lib_del_{p.id}", help="Delete paper", width="stretch"):
+                    st.toast(f"Added to {nb_options[sel_nb]}" if added else "Already in that notebook")
+        with lib_del_col:
+            if st.button("Delete Source", icon=":material/delete:", key=f"lib_del_{p.id}", width="stretch"):
                 VectorService().delete_paper_vectors(p.id)
                 old_path = delete_paper_record(p.id)
                 if old_path and Path(old_path).exists():
