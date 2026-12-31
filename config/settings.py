@@ -197,6 +197,55 @@ class Settings(BaseSettings):
 
 _settings_instance: Optional[Settings] = None
 _env_file_mtime: Optional[float] = None
+_secrets_signature: Optional[tuple] = None
+
+_GOOGLE_OAUTH_ALIASES = {
+    "client_id": "GOOGLE_CLIENT_ID",
+    "client_secret": "GOOGLE_CLIENT_SECRET",
+    "redirect_uri": "GOOGLE_REDIRECT_URI",
+}
+
+
+def _sync_streamlit_secrets_to_env() -> tuple:
+    """Safely mirror Streamlit secrets (st.secrets) into process env vars without overwriting explicit env values."""
+    synced_keys: list[tuple[str, int]] = []
+    try:
+        import streamlit as st
+
+        secrets_obj = getattr(st, "secrets", None)
+        if secrets_obj is None:
+            return ()
+        raw_dict = secrets_obj.to_dict() if hasattr(secrets_obj, "to_dict") else dict(secrets_obj)
+    except Exception:
+        return ()
+
+    if not isinstance(raw_dict, dict):
+        return ()
+
+    def _assign(env_key: str, raw_val: object) -> None:
+        k_up = (env_key or "").strip().upper()
+        if not k_up or raw_val is None or isinstance(raw_val, (dict, list, tuple)):
+            return
+        val_str = str(raw_val).strip()
+        if not val_str:
+            return
+        if not (os.environ.get(k_up) or "").strip():
+            os.environ[k_up] = val_str
+        synced_keys.append((k_up, len(os.environ.get(k_up, ""))))
+
+    for key, val in raw_dict.items():
+        if isinstance(val, dict):
+            sec_low = str(key).strip().lower()
+            for sub_k, sub_v in val.items():
+                sub_low = str(sub_k).strip().lower()
+                if sec_low in ("google_oauth", "google", "oauth") and sub_low in _GOOGLE_OAUTH_ALIASES:
+                    _assign(_GOOGLE_OAUTH_ALIASES[sub_low], sub_v)
+                else:
+                    _assign(str(sub_k), sub_v)
+        else:
+            _assign(str(key), val)
+
+    return tuple(sorted(synced_keys))
 
 
 def _current_env_mtime() -> Optional[float]:
@@ -207,32 +256,43 @@ def _current_env_mtime() -> Optional[float]:
 
 
 def get_settings() -> Settings:
-    """Return cached Settings instance, auto-reloading if .env was updated on disk."""
-    global _settings_instance, _env_file_mtime
+    """Return cached Settings instance, auto-reloading if .env or st.secrets was updated."""
+    global _settings_instance, _env_file_mtime, _secrets_signature
     mtime = _current_env_mtime()
+    sec_sig = _sync_streamlit_secrets_to_env()
     if _settings_instance is None:
         if ENV_FILE.exists():
             load_dotenv(dotenv_path=ENV_FILE, override=False)
         _settings_instance = Settings()
         _settings_instance.ensure_directories()
         _env_file_mtime = mtime
-    elif mtime is not None and _env_file_mtime is not None and mtime != _env_file_mtime:
-        # Pick up newly added keys in .env without wiping existing process overrides
-        load_dotenv(dotenv_path=ENV_FILE, override=False)
+        _secrets_signature = sec_sig
+    elif (
+        (mtime is not None and _env_file_mtime is not None and mtime != _env_file_mtime)
+        or (sec_sig and sec_sig != _secrets_signature)
+    ):
+        # Pick up newly added keys in .env or st.secrets without wiping explicit process overrides
+        if ENV_FILE.exists():
+            load_dotenv(dotenv_path=ENV_FILE, override=False)
         _settings_instance = Settings()
         _settings_instance.ensure_directories()
         _env_file_mtime = mtime
+        _secrets_signature = sec_sig
     return _settings_instance
 
 
 def reload_settings(load_env_file: bool = True) -> Settings:
-    """Reload settings from environment and optionally .env file (env vars take precedence)."""
-    global _settings_instance, _env_file_mtime
-    if load_env_file and ENV_FILE.exists():
-        load_dotenv(dotenv_path=ENV_FILE, override=False)
+    """Reload settings from environment and optionally .env / st.secrets (env vars take precedence)."""
+    global _settings_instance, _env_file_mtime, _secrets_signature
+    sec_sig = ()
+    if load_env_file:
+        if ENV_FILE.exists():
+            load_dotenv(dotenv_path=ENV_FILE, override=False)
+        sec_sig = _sync_streamlit_secrets_to_env()
     _settings_instance = Settings()
     _settings_instance.ensure_directories()
     _env_file_mtime = _current_env_mtime()
+    _secrets_signature = sec_sig
     return _settings_instance
 
 

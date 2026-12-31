@@ -439,3 +439,33 @@ def test_summarization_analysis_and_comparison_both_providers(isolated_env, medi
         llm_service=LLMService(router=LLMRouter(providers={"groq": groq_cmp}, primary_provider="groq", enable_failover=False)),
     ).compare_papers([r1.paper_id, r2.paper_id], use_llm=True)
     assert c_groq["success"] and c_groq["provider_used"] == "groq" and "Groq comparative insights" in c_groq["ai_insights"]
+
+
+def test_streamlit_secrets_sync_for_llm_and_oauth(monkeypatch):
+    import streamlit as st
+    from config import settings as cfg_mod
+
+    for k in ("GEMINI_API_KEY", "GROQ_API_KEY", "GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET", "GOOGLE_REDIRECT_URI"):
+        monkeypatch.delenv(k, raising=False)
+
+    class _FakeSecrets:
+        def to_dict(self):
+            return {
+                "GEMINI_API_KEY": "dummy-gemini-key",
+                "llm": {"groq_api_key": "dummy-groq-key"},
+                "google_oauth": {
+                    "client_id": "dummy-cid",
+                    "client_secret": "dummy-csec",
+                    "redirect_uri": "https://example.streamlit.app",
+                },
+            }
+
+    monkeypatch.setattr(st, "secrets", _FakeSecrets(), raising=False)
+    monkeypatch.setattr(cfg_mod, "ENV_FILE", cfg_mod.BASE_DIR / ".nonexistent_env_for_test")
+    s = cfg_mod.reload_settings(load_env_file=True)
+    assert s.gemini_api_key == "dummy-gemini-key"
+    assert s.groq_api_key == "dummy-groq-key"
+    assert s.google_client_id == "dummy-cid"
+    assert s.google_client_secret == "dummy-csec"
+    assert s.google_redirect_uri == "https://example.streamlit.app"
+    assert s.is_llm_configured is True

@@ -88,7 +88,7 @@ def render_settings() -> None:
     # TAB 1: Multi-LLM Provider Panels & Routing Configuration
     with tab_llm:
         st.caption(
-            "API keys load directly from `.env` and are **never displayed in plain text** or written to logs."
+            "API keys load directly from `.env` or Streamlit Cloud **Secrets** and are **never displayed in plain text** or written to logs."
         )
 
         active_disp = snapshot["active_provider_display"]
