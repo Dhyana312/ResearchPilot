@@ -50,7 +50,10 @@ def render_semantic_search() -> None:
         )
 
     prefill = st.session_state.pop("prefill_search_query", "")
-    default_q = prefill or st.session_state.get("hybrid_last_query", "")
+    if prefill:
+        st.session_state["search_query_input"] = prefill
+    elif "search_query_input" not in st.session_state:
+        st.session_state["search_query_input"] = st.session_state.get("hybrid_last_query", "")
 
     # Shared Borderless Command Search Bar
     with st.container(key="sem_search_area"):
@@ -58,7 +61,6 @@ def render_semantic_search() -> None:
         with sc1:
             query = st.text_input(
                 "Natural language query",
-                value=default_q,
                 placeholder="Ask a natural language question across your indexed papers...",
                 label_visibility="collapsed",
                 key="search_query_input",

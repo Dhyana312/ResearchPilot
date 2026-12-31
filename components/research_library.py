@@ -234,7 +234,7 @@ def render_research_library() -> None:
                     added = add_paper_to_notebook(sel_nb, p.id)
                     st.toast(f"Added to {nb_options[sel_nb]}" if added else "Already in that notebook")
         with lib_del_col:
-            if st.button("Delete Source", icon=":material/delete:", key=f"lib_del_{p.id}", width="stretch"):
+            if st.button("Delete", icon=":material/delete:", key=f"lib_del_{p.id}"):
                 VectorService().delete_paper_vectors(p.id)
                 old_path = delete_paper_record(p.id)
                 if old_path and Path(old_path).exists():
@@ -248,6 +248,5 @@ def render_research_library() -> None:
 
         if p.processing_error:
             st.error(f"Processing note: {p.processing_error}")
-
-        with st.expander(f"Processing Log — {p.file_name}", expanded=False):
-            st.code(p.processing_log or "No processing logs recorded.", language="text")
+            with st.expander(f"Processing Log — {p.file_name}", expanded=False):
+                st.code(p.processing_log or "No processing logs recorded.", language="text")

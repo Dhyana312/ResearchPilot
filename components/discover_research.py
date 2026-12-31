@@ -1,4 +1,4 @@
-"""Global Multi-Source Research Discovery UI — Editorial citation feed layout."""
+"""Global Multi-Source Research Discovery UI — Live source selection, auto-refresh & editorial feed."""
 
 from __future__ import annotations
 
@@ -19,7 +19,6 @@ from components.ui_helpers import (
 from config.settings import get_settings
 from database.repositories import list_notebooks, save_discovered_paper
 from services.analysis_service import AnalysisService
-from services.citation_service import format_apa_citation, format_bibtex_citation
 from services.knowledge_graph_service import KnowledgeGraphService
 from services.pdf_service import upload_and_process_pdf
 from services.research_discovery import (
@@ -80,6 +79,9 @@ def render_discover_research() -> None:
     auto_trigger = st.session_state.pop("trigger_auto_search", False)
     if prefill:
         st.session_state["disc_query_text"] = prefill
+        st.session_state["disc_query_input"] = prefill
+    elif "disc_query_input" not in st.session_state:
+        st.session_state["disc_query_input"] = st.session_state.get("disc_query_text", "")
 
     # Borderless Command Search Bar
     with st.container(key="disc_search_area"):
@@ -87,7 +89,6 @@ def render_discover_research() -> None:
         with sc1:
             query = st.text_input(
                 "Academic search query",
-                value=st.session_state.get("disc_query_text", ""),
                 placeholder="Search topics, paper titles, authors, DOIs, or scientific questions...",
                 label_visibility="collapsed",
                 key="disc_query_input",
@@ -101,7 +102,7 @@ def render_discover_research() -> None:
                 key="disc_run_search_btn",
             )
 
-        ac1, ac2 = st.columns([3.5, 1.1], vertical_alignment="bottom")
+        ac1, ac2, ac3 = st.columns([3.0, 0.9, 1.1], vertical_alignment="bottom")
         with ac1:
             chosen_sources = st.pills(
                 "Connected databases",
@@ -109,7 +110,7 @@ def render_discover_research() -> None:
                 default=ALL_DISCOVERY_SOURCES,
                 selection_mode="multi",
                 key="disc_sources_pills",
-            ) or list(ALL_DISCOVERY_SOURCES)
+            )
         with ac2:
             per_source = st.selectbox(
                 "Per source",
@@ -117,14 +118,39 @@ def render_discover_research() -> None:
                 index=1,
                 key="disc_per_source_sel",
             )
+        with ac3:
+            auto_refresh = st.toggle(
+                "Auto-refresh",
+                value=True,
+                help="Automatically refresh results when connected databases or per-source limits change.",
+                key="disc_auto_refresh",
+            )
 
-    if (search_btn or auto_trigger) and query.strip():
-        st.session_state["disc_query_text"] = query.strip()
+    selected_sources = list(chosen_sources) if chosen_sources is not None else []
+    clean_query = query.strip()
+
+    if not selected_sources:
+        st.warning("Select at least one connected database above to discover papers.")
+        return
+
+    current_sig = (clean_query.lower(), tuple(sorted(selected_sources)), int(per_source))
+    last_sig = st.session_state.get("disc_last_search_sig")
+    had_previous_search = bool(st.session_state.get("disc_raw_payload"))
+    selection_changed = had_previous_search and bool(clean_query) and current_sig != last_sig
+
+    should_run = bool(clean_query) and (
+        search_btn or auto_trigger or (auto_refresh and selection_changed)
+    )
+
+    if should_run:
+        st.session_state["disc_query_text"] = clean_query
         st.session_state["disc_page"] = 1
-        with st.spinner("Searching OpenAlex, Crossref, Semantic Scholar, arXiv, and PubMed in parallel..."):
+        st.session_state["disc_last_search_sig"] = current_sig
+        src_label = ", ".join(selected_sources)
+        with st.spinner(f"Searching {src_label} in parallel..."):
             st.session_state["disc_raw_payload"] = search_all_sources(
-                query=query.strip(),
-                sources=list(chosen_sources),
+                query=clean_query,
+                sources=selected_sources,
                 per_source_limit=per_source,
             )
 
@@ -136,7 +162,7 @@ def render_discover_research() -> None:
             "Enter any research topic, question, author, or DOI above. Results are fetched live, deduplicated across indexes, and ready for instant ingestion.",
         )
         st.markdown('<div class="rp-mini-label">Popular Research Queries</div>', unsafe_allow_html=True)
-        with st.container(horizontal=True, gap="small", key="home_suggestions_row"):
+        with st.container(horizontal=True, gap="medium", key="home_suggestions_row"):
             samples = [
                 "Retrieval Augmented Generation",
                 "Explainable AI Healthcare",
@@ -156,12 +182,37 @@ def render_discover_research() -> None:
     src_counts = payload.get("source_counts") or {}
     errors = payload.get("errors") or {}
 
+    if not auto_refresh and selection_changed:
+        st.info(
+            f"Selection updated (**{', '.join(selected_sources)}** · {per_source}/source). "
+            "Enable **Auto-refresh** or click **Search APIs** to fetch the updated sources."
+        )
+
+    # Show explicitly what is selected and the result count returned per selected source
+    active_badges = []
+    for sname in selected_sources:
+        cls = SOURCE_BADGE_CLASS.get(sname, "rp-badge-neutral")
+        if sname in src_counts:
+            cnt = src_counts[sname]
+            note = " (unavailable)" if sname in errors and cnt == 0 else ""
+            active_badges.append(f'<span class="rp-badge {cls}">{html.escape(sname)}: {cnt}{note}</span>')
+        else:
+            active_badges.append(f'<span class="rp-badge {cls}">{html.escape(sname)}: pending</span>')
+
+    st.markdown(
+        f'<div style="padding:10px 2px 6px 2px;">'
+        f'<div class="rp-mini-label" style="margin:0 0 6px 0;">Selected Databases &amp; Live Counts ({len(selected_sources)} selected)</div>'
+        f'<div>{"".join(active_badges)}</div>'
+        f"</div>",
+        unsafe_allow_html=True,
+    )
+
     render_stat_strip(
         [
-            ("Unique Papers", len(raw_results), f"For “{payload['query'][:24]}”"),
+            ("Unique Papers", len(raw_results), truncate_text(payload["query"], 34)),
             ("Merged Duplicates", payload.get("duplicates_removed", 0), "Cross-API DOI dedup"),
-            ("Active Repositories", len([c for c in src_counts.values() if c > 0]), "Returned hits"),
-            ("Top Index", max(src_counts, key=src_counts.get) if src_counts else "—", f"{max(src_counts.values()) if src_counts else 0} records"),
+            ("Selected Sources", len(selected_sources), f"{len([c for c in src_counts.values() if c > 0])} with results"),
+            ("Top Source", max(src_counts, key=src_counts.get) if src_counts else "—", f"{max(src_counts.values()) if src_counts else 0} records"),
         ]
     )
 
@@ -170,9 +221,9 @@ def render_discover_research() -> None:
             for sname, msg in errors.items():
                 st.caption(f"• **{sname}**: {msg}")
 
-    # Filter & Sort Toolbar
+    # Filter & Sort Toolbar — Spacious 4-column top row + flex strip below (no truncated labels!)
     all_domains = ["All"] + sorted({r.get("domain") or "General Research" for r in raw_results})
-    fc1, fc2, fc3, fc4, fc5 = st.columns([1.2, 1.3, 1.2, 1.0, 1.1], vertical_alignment="bottom")
+    fc1, fc2, fc3, fc4 = st.columns([1.4, 1.3, 1.3, 1.1], vertical_alignment="bottom")
     with fc1:
         year_range = st.slider("Year range", 1995, 2026, (2015, 2026), key="disc_year_slider")
     with fc2:
@@ -180,9 +231,17 @@ def render_discover_research() -> None:
     with fc3:
         venue_q = st.text_input("Venue / journal", placeholder="e.g., Nature, IEEE...", key="disc_venue_input")
     with fc4:
-        oa_only = st.checkbox("Open Access only", value=False, key="disc_oa_chk")
-    with fc5:
         sort_by = st.selectbox("Sort by", ["Relevance", "Citations", "Newest"], key="disc_sort_sel")
+
+    with st.container(horizontal=True, gap="large", vertical_alignment="center"):
+        oa_only = st.checkbox("Open Access only", value=False, key="disc_oa_chk")
+        show_charts = st.toggle("Show Discovery Analytics", value=False, key="disc_show_charts_toggle")
+        if payload.get("google_scholar_url"):
+            st.link_button(
+                "Search on Google Scholar",
+                payload["google_scholar_url"],
+                icon=":material/open_in_new:",
+            )
 
     filtered = filter_and_sort_results(
         raw_results,
@@ -194,12 +253,10 @@ def render_discover_research() -> None:
         sort_by=sort_by,
     )
 
-    gs_col1, gs_col2, _ = st.columns([1.6, 1.6, 2.5], vertical_alignment="center")
-    with gs_col1:
-        if payload.get("google_scholar_url"):
-            st.link_button("Search on Google Scholar", payload["google_scholar_url"], icon=":material/open_in_new:", width="stretch")
-    with gs_col2:
-        show_charts = st.toggle("Show Discovery Analytics", value=False, key="disc_show_charts_toggle")
+    # When Auto-refresh is off but user unchecked a source pill, still narrow visible cached hits cleanly
+    if not auto_refresh and selected_sources:
+        selected_set = set(selected_sources)
+        filtered = [item for item in filtered if selected_set.intersection(item.get("sources") or [])]
 
     if show_charts and filtered:
         ch1, ch2 = st.columns(2, gap="large")
@@ -208,17 +265,17 @@ def render_discover_research() -> None:
             if yr_counts:
                 yrs = sorted(yr_counts)
                 fig_y = px.bar(x=yrs, y=[yr_counts[y] for y in yrs], title="Results by Publication Year", color_discrete_sequence=["#315BDB"])
-                fig_y = apply_plotly_theme(fig_y, height=260)
+                fig_y = apply_plotly_theme(fig_y, height=280)
                 st.plotly_chart(fig_y, width="stretch", key="disc_year_chart", alt="Publication year breakdown of discovered papers")
         with ch2:
             src_c = Counter(s for r in filtered for s in (r.get("sources") or []))
             if src_c:
                 fig_s = px.bar(x=list(src_c.keys()), y=list(src_c.values()), title="Results by Source Database", color_discrete_sequence=["#8270E8"])
-                fig_s = apply_plotly_theme(fig_s, height=260)
+                fig_s = apply_plotly_theme(fig_s, height=280)
                 st.plotly_chart(fig_s, width="stretch", key="disc_src_chart", alt="Source repository coverage of discovered papers")
 
     if not filtered:
-        st.info("No papers match your active filters. Try widening the year range or clearing the venue filter.")
+        st.info("No papers match your active filters. Try widening the year range, unchecking Open Access only, or selecting additional repositories.")
         return
 
     page_size = 8
@@ -233,25 +290,34 @@ def render_discover_research() -> None:
     compare_basket: list[int] = st.session_state.get("disc_compare_basket", [])
 
     if compare_basket:
-        cc1, cc2 = st.columns([3.5, 1.5], vertical_alignment="center")
-        with cc1:
+        with st.container(horizontal=True, gap="medium", vertical_alignment="center"):
             st.info(f"**{len(compare_basket)}** paper(s) queued for side-by-side comparison.")
-        with cc2:
             if st.button(
                 "Open Comparison",
                 icon=":material/compare_arrows:",
                 type="primary",
                 key="disc_open_compare_btn",
-                width="stretch",
                 disabled=len(compare_basket) < 2,
             ):
                 st.session_state["cmp_prefill_ids"] = list(compare_basket)
                 st.session_state["disc_compare_basket"] = []
                 navigate_to("Paper Comparison")
 
-    st.caption(f"Showing **{start + 1}–{min(start + page_size, len(filtered))}** of **{len(filtered)}** filtered paper(s) — Page **{current_page}/{total_pages}**")
+    filter_parts = [f"Years {year_range[0]}–{year_range[1]}"]
+    if sel_domain != "All":
+        filter_parts.append(f"Domain: {sel_domain}")
+    if venue_q.strip():
+        filter_parts.append(f"Venue: {venue_q.strip()}")
+    if oa_only:
+        filter_parts.append("Open Access only")
+    filter_parts.append(f"Sorted by {sort_by}")
 
-    # Clean Editorial Paper Feed (Hairline rows instead of boxed cards)
+    st.caption(
+        f"Showing **{start + 1}–{min(start + page_size, len(filtered))}** of **{len(filtered)}** filtered paper(s) "
+        f"(Page **{current_page}/{total_pages}** · {' · '.join(filter_parts)})"
+    )
+
+    # Clean Editorial Paper Feed
     for offset, item in enumerate(page_items):
         idx = start + offset
         src_badges = "".join(
@@ -284,57 +350,59 @@ def render_discover_research() -> None:
             unsafe_allow_html=True,
         )
 
-        # Spacious horizontal action strip (no 6-column cramped buttons)
-        with st.container(horizontal=True, gap="medium"):
-            if st.button("Save to Sources", type="tertiary", icon=":material/bookmark_add:", key=f"disc_save_{idx}"):
-                ok, pid, msg = _import_or_save_paper(item)
-                st.success(msg) if ok else st.error(msg)
-            if st.button("Analyse Paper", type="tertiary", icon=":material/biotech:", key=f"disc_an_{idx}"):
-                with st.spinner("Saving & analysing paper..."):
-                    ok, pid, msg = _import_or_save_paper(item, auto_analyze=True)
-                if ok and pid:
-                    navigate_to("Paper Analysis", paper_id=pid)
-                else:
-                    st.error(msg)
-            if st.button("Summarise", type="tertiary", icon=":material/summarize:", key=f"disc_sum_{idx}"):
-                with st.spinner("Saving paper for summary..."):
+        # Clean single-row action strip (no repetitive per-paper Cite dropdowns)
+        act_left, act_nb = st.columns([4.0, 1.15], vertical_alignment="center")
+        with act_left:
+            with st.container(horizontal=True, gap="small", vertical_alignment="center"):
+                if st.button("Save", type="tertiary", icon=":material/bookmark_add:", key=f"disc_save_{idx}"):
                     ok, pid, msg = _import_or_save_paper(item)
-                if ok and pid:
-                    navigate_to("AI Summarizer", paper_id=pid)
-                else:
-                    st.error(msg)
-            if st.button("Queue Compare", type="tertiary", icon=":material/compare_arrows:", key=f"disc_cmp_{idx}"):
-                ok, pid, msg = _import_or_save_paper(item)
-                if ok and pid:
-                    basket = list(st.session_state.get("disc_compare_basket", []))
-                    if pid not in basket:
-                        basket.append(pid)
-                        st.session_state["disc_compare_basket"] = basket
-                    st.toast(f"Queued for comparison ({len(basket)} selected).")
-            if item.get("pdf_url"):
-                if st.button("Download OA PDF", type="tertiary", icon=":material/download:", key=f"disc_dl_{idx}"):
-                    with st.spinner("Downloading legally available open-access PDF..."):
-                        raw_pdf = download_pdf_from_url(item["pdf_url"])
-                        if not raw_pdf:
-                            st.error("Remote publisher blocked automated download. Use Open.")
-                        else:
-                            fname = sanitize_filename(item["title"][:60]) + ".pdf"
-                            up_res = upload_and_process_pdf(fname, raw_pdf)
-                            if up_res.success and up_res.paper_id:
-                                VectorService().index_paper_chunks(up_res.paper_id)
-                                AnalysisService().analyze_paper(up_res.paper_id, use_llm=get_settings().is_llm_configured)
-                                KnowledgeGraphService().rebuild_graph()
-                                st.success(up_res.message)
-                            elif up_res.is_duplicate:
-                                st.warning(up_res.message)
+                    st.success(msg) if ok else st.error(msg)
+                if st.button("Analyse", type="tertiary", icon=":material/biotech:", key=f"disc_an_{idx}"):
+                    with st.spinner("Saving & analysing paper..."):
+                        ok, pid, msg = _import_or_save_paper(item, auto_analyze=True)
+                    if ok and pid:
+                        navigate_to("Paper Analysis", paper_id=pid)
+                    else:
+                        st.error(msg)
+                if st.button("Summarise", type="tertiary", icon=":material/summarize:", key=f"disc_sum_{idx}"):
+                    with st.spinner("Saving paper for summary..."):
+                        ok, pid, msg = _import_or_save_paper(item)
+                    if ok and pid:
+                        navigate_to("AI Summarizer", paper_id=pid)
+                    else:
+                        st.error(msg)
+                if st.button("Compare", type="tertiary", icon=":material/compare_arrows:", key=f"disc_cmp_{idx}"):
+                    ok, pid, msg = _import_or_save_paper(item)
+                    if ok and pid:
+                        basket = list(st.session_state.get("disc_compare_basket", []))
+                        if pid not in basket:
+                            basket.append(pid)
+                            st.session_state["disc_compare_basket"] = basket
+                        st.toast(f"Queued for comparison ({len(basket)} selected).")
+                if item.get("pdf_url"):
+                    if st.button("Download PDF", type="tertiary", icon=":material/download:", key=f"disc_dl_{idx}"):
+                        with st.spinner("Downloading legally available open-access PDF..."):
+                            raw_pdf = download_pdf_from_url(item["pdf_url"])
+                            if not raw_pdf:
+                                st.error("Remote publisher blocked automated download. Use Open.")
                             else:
-                                st.error(up_res.message)
-
-        sub1, sub2, sub3 = st.columns([1.3, 1.0, 2.5], vertical_alignment="center")
-        with sub1:
+                                fname = sanitize_filename(item["title"][:60]) + ".pdf"
+                                up_res = upload_and_process_pdf(fname, raw_pdf)
+                                if up_res.success and up_res.paper_id:
+                                    VectorService().index_paper_chunks(up_res.paper_id)
+                                    AnalysisService().analyze_paper(up_res.paper_id, use_llm=get_settings().is_llm_configured)
+                                    KnowledgeGraphService().rebuild_graph()
+                                    st.success(up_res.message)
+                                elif up_res.is_duplicate:
+                                    st.warning(up_res.message)
+                                else:
+                                    st.error(up_res.message)
+                if item.get("url"):
+                    st.link_button("Open ↗", item["url"])
+        with act_nb:
             if notebooks:
                 pick_nb = st.selectbox(
-                    "Notebook",
+                    "Add to notebook",
                     options=list(nb_map.keys()),
                     format_func=lambda nid: f"+ {nb_map[nid][:22]}",
                     index=None,
@@ -346,15 +414,8 @@ def render_discover_research() -> None:
                     ok, pid, msg = _import_or_save_paper(item, notebook_id=pick_nb)
                     st.toast(msg) if ok else st.error(msg)
             else:
-                if st.button("New Notebook", type="tertiary", icon=":material/book_2:", key=f"disc_no_nb_{idx}"):
+                if st.button("Create Notebook", type="tertiary", icon=":material/book_2:", key=f"disc_no_nb_{idx}"):
                     navigate_to("My Notebooks")
-        with sub2:
-            if item.get("url"):
-                st.link_button("Open Source ↗", item["url"], width="stretch")
-        with sub3:
-            with st.expander("Cite (APA / BibTeX)", expanded=False):
-                st.markdown(f"**APA:** {format_apa_citation(item)}")
-                st.code(format_bibtex_citation(item), language="bibtex")
 
     pc1, pc2, pc3 = st.columns([1, 2, 1], vertical_alignment="center")
     with pc1:
@@ -363,7 +424,7 @@ def render_discover_research() -> None:
             st.rerun()
     with pc2:
         st.markdown(
-            f'<div style="text-align:center; font-size:14px; font-weight:600; color:#697386;">Page {current_page} of {total_pages}</div>',
+            f'<div style="text-align:center; font-size:15px; font-weight:600; color:#697386;">Page {current_page} of {total_pages}</div>',
             unsafe_allow_html=True,
         )
     with pc3:
